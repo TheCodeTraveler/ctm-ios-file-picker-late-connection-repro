@@ -7,8 +7,8 @@ On iOS, `CommunityToolkit.Maui`'s `FileSaver` and `FolderPicker` release their `
 reason: 'DocumentManager service tried to send a message to a deallocated host proxy'
 ```
 
-- Issue: {{ISSUE}}
-- CI: {{RUN}}
+- Issue: https://github.com/CommunityToolkit/Maui/issues/3584
+- CI: https://github.com/TheCodeTraveler/ctm-ios-file-picker-late-connection-repro/actions/runs/51073242132
 
 ## What it shows
 
