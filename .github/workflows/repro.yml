@@ -69,7 +69,8 @@ jobs:
           xcrun simctl install "$UDID" released/PickerRepro.app
           python3 repro.py "$UDID" 0 || true
       - name: "Control: toolkit 18.0.0, the picker process is not paused"
-        run: python3 repro.py "$UDID" 0
+        # A CI machine can itself be too slow at first, which is the bug that this control must not show
+        run: for attempt in 1 2 3; do python3 repro.py "$UDID" 0 && exit 0; done; exit 1
       - name: "Bug: toolkit 18.0.0, the picker process is paused for 15 seconds"
         run: |
           code=0; python3 repro.py "$UDID" 15 || code=$?

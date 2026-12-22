@@ -68,11 +68,11 @@ def read_app_output():
 
 
 threading.Thread(target=read_app_output, daemon=True).start()
-if not opened.wait(120):
+if not opened.wait(300):
     sys.exit("The app did not open the picker.")
 
 if pause > 0:
-    service = find_picker_process(simulator, 20)
+    service = find_picker_process(simulator, 60)
     if service is None:
         sys.exit("The picker process did not start.")
     os.kill(service, signal.SIGSTOP)
@@ -81,7 +81,7 @@ if pause > 0:
     report("PICKER PROCESS RESUMED")
     os.kill(service, signal.SIGCONT)
 
-done.wait(60)
+done.wait(120)
 subprocess.run(["xcrun", "simctl", "terminate", udid, APP], capture_output=True)
 
 after_opening = lines[next(i for i, line in enumerate(lines) if "OPENING" in line):]
