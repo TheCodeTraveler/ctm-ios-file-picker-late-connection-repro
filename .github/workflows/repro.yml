@@ -1,0 +1,78 @@
+name: Repro
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The commit of the fix in CommunityToolkit/Maui
+  TOOLKIT_FIX_SHA: 94b0de1cd094f774390253d5fe667cc04ca0af59
+
+jobs:
+  build:
+    name: Build the app with ${{ matrix.toolkit }}
+    runs-on: xcode-27
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        toolkit: [ released, fixed ]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: repro
+      - uses: actions/checkout@v6
+        if: matrix.toolkit == 'fixed'
+        with:
+          repository: TheCodeTraveler/CTM
+          ref: ${{ env.TOOLKIT_FIX_SHA }}
+          path: toolkit
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: repro/global.json
+      - run: dotnet workload install maui
+      - name: Build
+        working-directory: repro
+        run: dotnet build -c Release ${{ matrix.toolkit == 'fixed' && '-p:ToolkitSource=$GITHUB_WORKSPACE/toolkit' || '' }}
+      - name: Pack the app
+        run: tar czf app.tgz -C repro/bin/Release/net11.0-ios/iossimulator-arm64 PickerRepro.app
+      - uses: actions/upload-artifact@v6
+        with:
+          name: app-${{ matrix.toolkit }}
+          path: app.tgz
+
+  run:
+    name: Run on iOS 18
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          path: apps
+      - name: Boot an iOS 18 simulator
+        run: |
+          runtime=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; print([r['identifier'] for r in json.load(sys.stdin)['runtimes'] if r['isAvailable'] and r['identifier'].startswith('com.apple.CoreSimulator.SimRuntime.iOS-18-')][-1])")
+          udid=$(xcrun simctl create picker-repro com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$runtime")
+          echo "$runtime"; echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid"
+          for toolkit in released fixed; do mkdir -p "$toolkit"; tar xzf "apps/app-$toolkit/app.tgz" -C "$toolkit"; done
+      - name: "Warm up: open the picker once, so that iOS has loaded it before"
+        run: |
+          xcrun simctl install "$UDID" released/PickerRepro.app
+          python3 repro.py "$UDID" 0 || true
+      - name: "Control: toolkit 18.0.0, the picker process is not paused"
+        run: python3 repro.py "$UDID" 0
+      - name: "Bug: toolkit 18.0.0, the picker process is paused for 15 seconds"
+        run: |
+          code=0; python3 repro.py "$UDID" 15 || code=$?
+          [ "$code" = 1 ] || { echo "::error::The bug did not show (exit code $code)."; exit 1; }
+      - name: "Fix: the same pause with the fixed toolkit"
+        run: |
+          xcrun simctl install "$UDID" fixed/PickerRepro.app
+          python3 repro.py "$UDID" 15
